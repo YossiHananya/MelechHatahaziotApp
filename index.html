@@ -77,6 +77,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 tr.chg td{animation:flash 1.2s ease}@keyframes flash{from{background:#e4c46655}}
 .sw{position:relative;display:inline-block;width:46px;height:26px;flex:none}.sw input{opacity:0;width:0;height:0;position:absolute}.sw i{position:absolute;inset:0;border-radius:26px;background:var(--line);transition:background .2s}.sw i:before{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .2s}.sw input:checked+i{background:var(--p2)}[data-theme=away] .sw input:checked+i{background:var(--acc)}.sw input:checked+i:before{transform:translateX(-20px)}.sw input:focus-visible+i{outline:2px solid var(--acc)}
 .mi.sub{padding-inline-start:22px;font-size:.92rem}
+.vg{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}.vg h4{margin:0;color:var(--p2)}.vg small{color:var(--mut);font-weight:400}
+.vr{padding-block:8px}.vr span{flex:1;min-width:0;overflow-wrap:anywhere}.vp{border:0;background:var(--bg);border-radius:50%;width:34px;height:34px;flex:none;font-size:.9rem;cursor:pointer}
 #panel .mi>span>small{display:block}
 #tour{position:fixed;inset:0;z-index:20}#tour .dim{position:fixed;inset:0;background:#000a}
 #tour .hole{position:fixed;border-radius:12px;box-shadow:0 0 0 9999px #000a;pointer-events:none;outline:2px solid var(--acc);transition:all .3s ease}
@@ -144,8 +146,15 @@ const setVres=v=>{try{localStorage.setItem('vres',v?'1':'0')}catch{}};
 const lsJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const lsS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let VP=null,vpUnlocked=false,vq=[],vBusy=false;
+// each player can turn off specific clips; new clips added later are on by default
+const vOff=()=>new Set(Array.isArray(me?.voice_off)?me.voice_off:lsJ('voff',[]));
+let voffT=null;
+function setVoff(set){
+  const a=[...set];lsS('voff',a);if(me)me.voice_off=a;
+  clearTimeout(voffT);voffT=setTimeout(async()=>{const {error}=await sb.rpc('set_voice_off',{p_files:a});if(error)console.warn('set_voice_off',error)},800);
+}
 function pickVoice(kind){
-  const L=(VPOOL()[kind]||[]).filter(Boolean);if(!L.length)return null;
+  const off=vOff(),L=(VPOOL()[kind]||[]).filter(f=>f&&!off.has(f));if(!L.length)return null;
   const last=lsJ('vlast',{});let opts=L.length>1?L.filter(f=>f!==last[kind]):L;
   const f=opts[Math.floor(Math.random()*opts.length)];last[kind]=f;lsS('vlast',last);return f;
 }
@@ -499,14 +508,14 @@ const TOUR_FULL=[
   {t:'💪 שכיבות סמיכה',b:'פגעת בבול? קיבלת שכיבות סמיכה לחלק לחברים (או לעצמך 😅). כרטיס החלוקה מופיע למעלה במסך המשחקים, ואפשר לחלק עד תחילת המשחק הבא.'},
   {t:'📣 התראות אחרי משחק',b:'אחרי כל משחק מגיעה הודעה אישית: פרגון על בול 🎯, עקיצה קטנה על פספוס 🙈, ודחיפה לקחת סיכון אחרי כמה כיוונים ברצף ➡️. ככל שהרצף ארוך יותר, ההודעה חזקה יותר 🔥'},
   {sel:'#rbtn',t:'📖 חוקי המשחק',b:'כל החוקים במקום אחד: ניקוד, ליגת האלופות, שכיבות סמיכה ושוויון בטבלה.'},
-  {sel:'#sbtn',t:'🔊 צלילים',b:'צלילי האפליקציה, מוזיקת רקע והודעות קוליות מהחבר׳ה: אחרי כל משחק (בול, כיוון, פספוס או לא ניחשת) ובתזכורת לנחש. כל פעם הודעה אחרת, באקראי 🎲'},
+  {sel:'#sbtn',t:'🔊 צלילים',b:'צלילי האפליקציה, מוזיקת רקע והודעות קוליות מהחבר׳ה: אחרי כל משחק (בול, כיוון, פספוס או לא ניחשת) ובתזכורת לנחש. כל פעם הודעה אחרת, באקראי 🎲 ב"בחירת הודעות" בוחרים אילו מהן יושמעו אצלך.'},
   {sel:'#gear',t:'⚙️ הגדרות',b:'התראות, תזכורת לנחש, התראות אחרי משחק, ערכת נושא (בית או חוץ), שם תצוגה, וגם הסיור הזה, אם תרצה לעבור עליו שוב.'},
   {t:'🎯 זהו, אתה מוכן!',b:'בהצלחה, ושיהיה בול! 💙❤️'}];
 const tourNew=()=>[
   {t:'🆕 מה חדש: הודעות קוליות 🗣️',b:'מעכשיו האפליקציה גם מדברת! אחרי כל משחק תשמע הודעה קולית מהחבר׳ה לפי הניחוש שלך: בול 🎯, כיוון ➡️, פספוס 🙈, או אם לא ניחשת בכלל 😤. כל פעם הודעה אחרת, באקראי 🎲'},
   {t:'⏰ גם בתזכורת',b:'אם המשחק מתקרב ועוד לא ניחשת, תשמע הודעה קולית שתזכיר לך (לפי זמן התזכורת שבחרת בהגדרות).'},
   {t:'🔊 איך שומעים',b:'ההודעות נשמעות כשהאפליקציה פתוחה. אם הטלפון חוסם צליל, יופיע כפתור "יש לך הודעה קולית", ונגיעה בכל מקום במסך משמיעה אותה. כדאי להוריד את מצב השקט 😉'},
-  {sel:'#sbtn',t:'🔇 השתקה',b:'לא מתאים לך עכשיו? כאן אפשר להשתיק את ההודעות הקוליות, בנפרד משאר הצלילים.'},
+  {sel:'#sbtn',t:'🎚️ בחר את ההודעות שלך',b:'בכפתור הצלילים ← "בחירת הודעות" אפשר להאזין לכל ההודעות ולבחור אילו יושמעו אצלך בכל אירוע, או להשאיר את כולן. שם גם אפשר להשתיק את ההודעות הקוליות לגמרי.'},
   {sel:'#gear',t:'🧭 סיור באפליקציה',b:'רוצה לעבור על כל האפליקציה מההתחלה? בהגדרות יש "סיור באפליקציה", ואפשר להפעיל אותו מתי שרוצים.'}];
 function tour(steps,onEnd){
   document.getElementById('tour')?.remove();
@@ -551,16 +560,54 @@ function playerHtml(id){
     const res=m.status==='FINISHED'&&m.reg_home!=null?SC(m.reg_home,m.reg_away):(m.live_home!=null?SC(m.live_home,m.live_away):'—');
     return `<div class="mi"><div>${esc(team(m.home_team))} - ${esc(team(m.away_team))}<small>${fmt(m.utc_date)} · תוצאה: ${res}${gr?' · '+(NOTE[gr.note]||''):''}</small></div><div style="text-align:end"><b>${SC(g.home_goals,g.away_goals)}</b>${rows.length?`<small class="pts ${net>=0?'pos':'neg'}">${net>0?'+':''}${net}</small>`:'<small>ממתין</small>'}</div></div>`}).join('')||'<div class="hint">עדיין אין ניחושים להצגה</div>'}</div>`;
 }
+// ---- choosing voice clips ----
+const VK=[['exact','🎯 בול'],['direction','➡️ כיוון'],['miss','🙈 פספוס'],['no_guess','😴 לא ניחשת'],['reminder','⏰ תזכורת לנחש']];
+const VLIST=()=>VK.flatMap(([k])=>(VPOOL()[k]||[]).filter(Boolean).map(f=>[k,f]));
+const vName=f=>f.split('/').pop().replace(/\.[^.]+$/,'');
+const vCount=()=>{const off=vOff(),L=VLIST();return `${L.filter(([,f])=>!off.has(f)).length} מתוך ${L.length}`};
+const vGrp=k=>{const off=vOff(),L=(VPOOL()[k]||[]).filter(Boolean),n=L.filter(f=>!off.has(f)).length;return n?`${n}/${L.length}`:'כבוי · לא תושמע הודעה'};
+function voicesHtml(){
+  const off=vOff(),L=VLIST();
+  return `<div class="mi"><b>🎚️ בחירת הודעות קוליות</b><button class="lnk" data-s="sound">חזרה</button></div>
+  <small class="hint">בכל אירוע תושמע באקראי אחת מההודעות המסומנות. ▶️ להאזנה. הודעות חדשות שיתווספו יופעלו אצלך אוטומטית.</small>
+  ${VK.filter(([k])=>(VPOOL()[k]||[]).length).map(([k,t])=>`<div class="vg"><h4>${t} <small id="vc-${k}">${vGrp(k)}</small></h4><span><button class="lnk" data-va="${k}:1">הכל</button> · <button class="lnk" data-va="${k}:0">כלום</button></span></div>
+  ${L.map(([kk,f],i)=>kk!==k?'':`<div class="mi sub vr"><button class="vp" data-vp="${i}" aria-label="האזנה">▶️</button><span>${esc(vName(f))}</span><label class="sw"><input type="checkbox" data-vf="${i}"${off.has(f)?'':' checked'}><i></i></label></div>`).join('')}`).join('')}`;
+}
+let VPrev=null,vPrevBtn=null;
+function vPreview(i,btn){
+  const f=VLIST()[i]?.[1];if(!f)return;
+  VPrev=VPrev||new Audio();
+  if(vPrevBtn===btn&&!VPrev.paused){VPrev.pause();btn.textContent='▶️';vPrevBtn=null;return}
+  if(vPrevBtn)vPrevBtn.textContent='▶️';
+  VPrev.src=encodeURI(f);VPrev.currentTime=0;vPrevBtn=btn;btn.textContent='⏹';
+  VPrev.onended=VPrev.onerror=()=>{btn.textContent='▶️';if(vPrevBtn===btn)vPrevBtn=null};
+  VPrev.play().catch(()=>{btn.textContent='▶️';toast('לא ניתן להשמיע','err')});
+}
+document.addEventListener('change',e=>{
+  const i=e.target.dataset?.vf;if(i==null)return;
+  const [k,f]=VLIST()[i]||[];if(!f)return;
+  const off=vOff();e.target.checked?off.delete(f):off.add(f);setVoff(off);
+  const c=document.getElementById('vc-'+k);if(c)c.textContent=vGrp(k);
+});
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-vp]');if(p)return vPreview(Number(p.dataset.vp),p);
+  const a=e.target.closest('[data-va]');if(!a)return;
+  const [k,on]=a.dataset.va.split(':'),off=vOff();
+  for(const f of (VPOOL()[k]||[]))on==='1'?off.delete(f):off.add(f);
+  setVoff(off);const sc=document.getElementById('panel').scrollTop;sheet('voices');document.getElementById('panel').scrollTop=sc;
+});
 function menuHtml(v){
   if(v.startsWith('p:'))return playerHtml(v.slice(2));
   if(v.startsWith('pu:'))return puHtml(v.slice(3));
   if(v==='name')return `<div class="mi"><b>שם תצוגה</b><button class="lnk" data-s="main">חזרה</button></div><small>כך תופיע בטבלה ובניחושים (2 עד 30 תווים)</small><input type="text" id="nm" maxlength="30" value="${esc(me.display_name)}"><button class="pri" data-s="namesave">שמירה</button>`;
   if(v==='admin')return '<div class="mi"><b>ניהול</b><button class="lnk" data-s="main">חזרה</button></div><div class="center">טוען…</div>';
   if(v==='rules')return `<div class="mi"><b>חוקי המשחק</b><button class="lnk" data-s="close">סגירה</button></div>${RULES}`;
+  if(v==='voices')return voicesHtml();
   if(v==='sound')return `<div class="mi"><b>צלילים</b><button class="lnk" data-s="close">סגירה</button></div>
   <div class="mi"><span>🔊 צלילי האפליקציה</span><button class="pri" data-s="sfx">${sfxOn()?'השתקה':'הפעלה'}</button></div>
   ${hasVoices()?`<div class="mi"><span>🗣️ הודעות קוליות (כשמפרים חוק)</span><button class="pri" data-s="voice">${voiceOn()?'השתקה':'הפעלה'}</button></div>`:''}
-  ${hasPools()?`<div class="mi"><span>📢 הודעות קוליות אחרי משחק ובתזכורת<small>בול, כיוון, פספוס, לא ניחשת · נשמעות כשהאפליקציה פתוחה</small></span><button class="pri" data-s="vres">${vresOn()?'השתקה':'הפעלה'}</button></div>`:''}
+  ${hasPools()?`<div class="mi"><span>📢 הודעות קוליות אחרי משחק ובתזכורת<small>בול, כיוון, פספוס, לא ניחשת · נשמעות כשהאפליקציה פתוחה</small></span><button class="pri" data-s="vres">${vresOn()?'השתקה':'הפעלה'}</button></div>
+  <div class="mi sub"><span>🎚️ בחירת הודעות<small>${vCount()} פעילות · אפשר להשאיר את כולן</small></span><button class="pri" data-s="voices">בחירה</button></div>`:''}
   ${C.MUSIC_URL?`<div class="mi"><span>🎵 מוזיקת רקע</span><button class="pri" data-s="music">${musicPlaying()?'עצירה':'הפעלה'}</button></div>`:''}
   <small class="hint">צלילי התראות (כשהאפליקציה סגורה) נקבעים בהגדרות הטלפון.</small>`;
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -591,7 +638,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-s]');if(!b)return;
   const a=b.dataset.s;
   if(a==='close')sheet(null);
-  else if(a==='main'||a==='rules'||a==='name'||a==='admin')sheet(a);
+  else if(a==='main'||a==='rules'||a==='name'||a==='admin'||a==='sound'||a==='voices'){if(a!=='voices'&&VPrev)VPrev.pause();sheet(a)}
   else if(a==='theme'){toggleTheme();sheet('main')}
   else if(a==='out'){sheet(null);sb.auth.signOut()}
   else if(a==='inst'&&dip){dip.prompt();await dip.userChoice;dip=null;sheet('main')}
