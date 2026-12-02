@@ -181,6 +181,13 @@ function checkVoices(){
     const kind=l?({exact:'exact',direction:'direction',miss:'miss'})[l.note]:(joined<Date.parse(m.utc_date)?'no_guess':null);
     mark('r'+m.id);if(kind)playPool(kind);
   }
+  // match day: kickoff today (Israel time), after the player's chosen time, before kickoff
+  if(mdOn()){
+    const ymd=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}).format(d);
+    const hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(now));
+    const md=D.matches.find(x=>!x.voided&&['SCHEDULED','TIMED'].includes(x.status)&&Date.parse(x.utc_date)>now&&ymd(new Date(x.utc_date))===ymd(new Date(now)));
+    if(md&&hm>=mdTime()&&!heard.includes('d'+md.id)){mark('d'+md.id);playPool('matchday')}
+  }
   const mins=me.reminder_minutes;
   if(mins){
     const nx=D.matches.find(x=>!x.voided&&['SCHEDULED','TIMED'].includes(x.status)&&Date.parse(x.utc_date)>now&&Date.parse(x.utc_date)-now<=mins*6e4);
@@ -215,7 +222,7 @@ function musicSet(on){
 }
 const musicFirstTap=e=>{if(e.target.closest('#sheet'))return;document.removeEventListener('click',musicFirstTap);if(musicPref()&&C.MUSIC_URL&&!music)musicSet(true)};
 document.addEventListener('click',musicFirstTap);
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',async e=>{if(e.data?.type==='push'){sfx('chime');if(me?.is_approved&&hasPools()&&/^(result|guess)-/.test(e.data.tag||'')){await load();if(document.getElementById('sheet').hidden)render();checkVoices()}}if(e.data?.type==='open'&&/tab=live/.test(e.data.url||'')&&me?.is_approved){tab='live';await load();render()}});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',async e=>{if(e.data?.type==='push'){sfx('chime');if(me?.is_approved&&hasPools()&&/^(result|guess|matchday)-/.test(e.data.tag||'')){await load();if(document.getElementById('sheet').hidden)render();checkVoices()}}if(e.data?.type==='open'&&/tab=live/.test(e.data.url||'')&&me?.is_approved){tab='live';await load();render()}});
 const errText=e=>{const k=Object.keys(ERR).find(k=>(e.message||'').includes(k));return k?ERR[k]:'משהו השתבש, נסה שוב'+(e.message?' ('+String(e.message).slice(0,50)+')':'')};
 
 function toggleTheme(){const h=document.documentElement,t=h.dataset.theme==='home'?'away':'home';h.dataset.theme=t;try{localStorage.setItem('theme',t)}catch{}}
@@ -485,6 +492,18 @@ document.addEventListener('change',async e=>{
   if(error){e.target.value=String(me.reminder_minutes??'');return fail(error)}
   me.reminder_minutes=v;toast(v?'התזכורת עודכנה ✓':'התזכורת כובתה ✓');
 });
+// ---- match-day notification: on the morning of a match, at the player's chosen time (default 08:30) ----
+const mdOn=()=>me?.notify_matchday!==false;
+const mdTime=()=>String(me?.matchday_time||'08:30').slice(0,5);
+document.addEventListener('change',async e=>{
+  const id=e.target.id;if(id!=='nmd'&&id!=='mdt')return;
+  const prev={on:me.notify_matchday,t:me.matchday_time};
+  if(id==='nmd')me.notify_matchday=e.target.checked;
+  else{if(!/^\d{2}:\d{2}$/.test(e.target.value)){e.target.value=mdTime();return}me.matchday_time=e.target.value}
+  const {error}=await sb.rpc('set_matchday',{p_on:id==='nmd'?me.notify_matchday:null,p_time:id==='mdt'?me.matchday_time:null});
+  if(error){me.notify_matchday=prev.on;me.matchday_time=prev.t;sheet('main');return fail(error)}
+  toast(id==='mdt'?`התראת יום משחק תגיע ב-${mdTime()} ✓`:(mdOn()?'התראת יום משחק הופעלה ✓':'התראת יום משחק כובתה ✓'));sheet('main');
+});
 // ---- post-match notifications (separate from the guess reminder) ----
 const SW=(id,on)=>`<label class="sw"><input type="checkbox" id="${id}"${on?' checked':''}><i></i></label>`;
 const RN=[['ne','notify_exact','🎯 בול (תוצאה מדויקת)'],['nm','notify_miss','🙈 פספוס'],['nd','notify_direction','➡️ רצף כיוונים']];
@@ -499,24 +518,24 @@ document.addEventListener('change',async e=>{
 // ---- tours: "what's new" once per version (skippable), and the full tour from the settings ----
 // RULE: every release that changes what players see bumps TOUR_V and rewrites tourNew() ("what's new"),
 // and TOUR_FULL is kept up to date with the change.
-const TOUR_V=3;
+const TOUR_V=4;
 const TOUR_FULL=[
   {t:'👑 ברוך הבא למלך התחזיות',b:'כאן מנחשים את התוצאות של ברצלונה בלה ליגה ובליגת האלופות, ומתחרים בחברים מהקבוצה. בוא נעשה סיבוב קצר.'},
   {sel:'[data-t=games]',t:'⚽ משחקים',b:'המשחקים הקרובים. מכניסים ניחוש לתוצאת 90 הדקות ושומרים. אפשר לערוך או למחוק את הניחוש עד שריקת הפתיחה.'},
   {sel:'[data-t=live]',t:'🔴 משחק נוכחי',b:'בזמן משחק רואים כאן את התוצאה החיה ואת הניחושים של כולם. הניחושים נחשפים בשריקת הפתיחה.'},
   {sel:'[data-t=table]',t:'🏆 טבלה',b:'בול שווה 5 נקודות, כיוון 3 (בשלבי ההכרעה של ליגת האלופות יותר). לחיצה על שם בטבלה מציגה את כל הניחושים של אותו שחקן.'},
   {t:'💪 שכיבות סמיכה',b:'פגעת בבול? קיבלת שכיבות סמיכה לחלק לחברים (או לעצמך 😅). כרטיס החלוקה מופיע למעלה במסך המשחקים, ואפשר לחלק עד תחילת המשחק הבא.'},
+  {t:'🏟️ יום משחק',b:'בבוקר של כל יום משחק (ב-08:30, אפשר לשנות בהגדרות) מגיעה התראה: מול מי משחקים, באיזו שעה, באיזה מפעל והניחוש שלך. כשפותחים את האפליקציה באותו יום מתנגן ההמנון 🎶'},
   {t:'📣 התראות אחרי משחק',b:'אחרי כל משחק מגיעה הודעה אישית: פרגון על בול 🎯, עקיצה קטנה על פספוס 🙈, ודחיפה לקחת סיכון אחרי כמה כיוונים ברצף ➡️. ככל שהרצף ארוך יותר, ההודעה חזקה יותר 🔥'},
   {sel:'#rbtn',t:'📖 חוקי המשחק',b:'כל החוקים במקום אחד: ניקוד, ליגת האלופות, שכיבות סמיכה ושוויון בטבלה.'},
-  {sel:'#sbtn',t:'🔊 צלילים',b:'צלילי האפליקציה, מוזיקת רקע והודעות קוליות מהחבר׳ה: אחרי כל משחק (בול, כיוון, פספוס או לא ניחשת) ובתזכורת לנחש. כל פעם הודעה אחרת, באקראי 🎲 ב"בחירת הודעות" בוחרים אילו מהן יושמעו אצלך.'},
-  {sel:'#gear',t:'⚙️ הגדרות',b:'התראות, תזכורת לנחש, התראות אחרי משחק, ערכת נושא (בית או חוץ), שם תצוגה, וגם הסיור הזה, אם תרצה לעבור עליו שוב.'},
+  {sel:'#sbtn',t:'🔊 צלילים',b:'צלילי האפליקציה, מוזיקת רקע והודעות קוליות מהחבר׳ה: אחרי כל משחק (בול, כיוון, פספוס או לא ניחשת), בתזכורת לנחש וביום משחק (ההמנון 🎶). כל פעם הודעה אחרת, באקראי 🎲 ב"בחירת הודעות" בוחרים אילו מהן יושמעו אצלך.'},
+  {sel:'#gear',t:'⚙️ הגדרות',b:'התראות, תזכורת לנחש, התראת יום משחק ושעתה, התראות אחרי משחק, ערכת נושא (בית או חוץ), שם תצוגה, וגם הסיור הזה, אם תרצה לעבור עליו שוב.'},
   {t:'🎯 זהו, אתה מוכן!',b:'בהצלחה, ושיהיה בול! 💙❤️'}];
 const tourNew=()=>[
-  {t:'🆕 מה חדש: הודעות קוליות 🗣️',b:'מעכשיו האפליקציה גם מדברת! אחרי כל משחק תשמע הודעה קולית מהחבר׳ה לפי הניחוש שלך: בול 🎯, כיוון ➡️, פספוס 🙈, או אם לא ניחשת בכלל 😤. כל פעם הודעה אחרת, באקראי 🎲'},
-  {t:'⏰ גם בתזכורת',b:'אם המשחק מתקרב ועוד לא ניחשת, תשמע הודעה קולית שתזכיר לך (לפי זמן התזכורת שבחרת בהגדרות).'},
-  {t:'🔊 איך שומעים',b:'ההודעות נשמעות כשהאפליקציה פתוחה. אם הטלפון חוסם צליל, יופיע כפתור "יש לך הודעה קולית", ונגיעה בכל מקום במסך משמיעה אותה. כדאי להוריד את מצב השקט 😉'},
-  {sel:'#sbtn',t:'🎚️ בחר את ההודעות שלך',b:'בכפתור הצלילים ← "בחירת הודעות" אפשר להאזין לכל ההודעות ולבחור אילו יושמעו אצלך בכל אירוע, או להשאיר את כולן. שם גם אפשר להשתיק את ההודעות הקוליות לגמרי.'},
-  {sel:'#gear',t:'🧭 סיור באפליקציה',b:'רוצה לעבור על כל האפליקציה מההתחלה? בהגדרות יש "סיור באפליקציה", ואפשר להפעיל אותו מתי שרוצים.'}];
+  {t:'🆕 מה חדש: התראת יום משחק 🏟️',b:'מעכשיו, בבוקר של כל יום משחק של בארסה תקבל התראה: מול מי משחקים, באיזו שעה, באיזה מפעל, ומה הניחוש שלך. אם עוד לא ניחשת, היא גם תזכיר לך ⏳'},
+  {t:'🎶 עם ההמנון',b:'כשתפתח את האפליקציה ביום המשחק (או תיגע בהתראה), יתנגן קטע מההמנון של בארסה. מֵס קֵה און קלוּב 💙❤️'},
+  {sel:'#gear',t:'🕣 אתה קובע מתי',b:'ההתראה מגיעה ב-08:30 בבוקר. בהגדרות ← "התראת יום משחק" אפשר לשנות את השעה או לכבות אותה לגמרי.'},
+  {sel:'#sbtn',t:'🔇 בלי המנון?',b:'בכפתור הצלילים ← "בחירת הודעות" ← "יום משחק" אפשר לכבות רק את ההמנון ולהשאיר את ההתראה.'}];
 function tour(steps,onEnd){
   document.getElementById('tour')?.remove();
   const el=document.createElement('div');el.id='tour';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');document.body.append(el);
@@ -561,7 +580,7 @@ function playerHtml(id){
     return `<div class="mi"><div>${esc(team(m.home_team))} - ${esc(team(m.away_team))}<small>${fmt(m.utc_date)} · תוצאה: ${res}${gr?' · '+(NOTE[gr.note]||''):''}</small></div><div style="text-align:end"><b>${SC(g.home_goals,g.away_goals)}</b>${rows.length?`<small class="pts ${net>=0?'pos':'neg'}">${net>0?'+':''}${net}</small>`:'<small>ממתין</small>'}</div></div>`}).join('')||'<div class="hint">עדיין אין ניחושים להצגה</div>'}</div>`;
 }
 // ---- choosing voice clips ----
-const VK=[['exact','🎯 בול'],['direction','➡️ כיוון'],['miss','🙈 פספוס'],['no_guess','😴 לא ניחשת'],['reminder','⏰ תזכורת לנחש']];
+const VK=[['exact','🎯 בול'],['direction','➡️ כיוון'],['miss','🙈 פספוס'],['no_guess','😴 לא ניחשת'],['reminder','⏰ תזכורת לנחש'],['matchday','🏟️ יום משחק']];
 const VLIST=()=>VK.flatMap(([k])=>(VPOOL()[k]||[]).filter(Boolean).map(f=>[k,f]));
 const vName=f=>f.split('/').pop().replace(/\.[^.]+$/,'');
 const vCount=()=>{const off=vOff(),L=VLIST();return `${L.filter(([,f])=>!off.has(f)).length} מתוך ${L.length}`};
@@ -606,7 +625,7 @@ function menuHtml(v){
   if(v==='sound')return `<div class="mi"><b>צלילים</b><button class="lnk" data-s="close">סגירה</button></div>
   <div class="mi"><span>🔊 צלילי האפליקציה</span><button class="pri" data-s="sfx">${sfxOn()?'השתקה':'הפעלה'}</button></div>
   ${hasVoices()?`<div class="mi"><span>🗣️ הודעות קוליות (כשמפרים חוק)</span><button class="pri" data-s="voice">${voiceOn()?'השתקה':'הפעלה'}</button></div>`:''}
-  ${hasPools()?`<div class="mi"><span>📢 הודעות קוליות אחרי משחק ובתזכורת<small>בול, כיוון, פספוס, לא ניחשת · נשמעות כשהאפליקציה פתוחה</small></span><button class="pri" data-s="vres">${vresOn()?'השתקה':'הפעלה'}</button></div>
+  ${hasPools()?`<div class="mi"><span>📢 הודעות קוליות אחרי משחק, בתזכורת וביום משחק<small>בול, כיוון, פספוס, לא ניחשת, יום משחק · נשמעות כשהאפליקציה פתוחה</small></span><button class="pri" data-s="vres">${vresOn()?'השתקה':'הפעלה'}</button></div>
   <div class="mi sub"><span>🎚️ בחירת הודעות<small>${vCount()} פעילות · אפשר להשאיר את כולן</small></span><button class="pri" data-s="voices">בחירה</button></div>`:''}
   ${C.MUSIC_URL?`<div class="mi"><span>🎵 מוזיקת רקע</span><button class="pri" data-s="music">${musicPlaying()?'עצירה':'הפעלה'}</button></div>`:''}
   <small class="hint">צלילי התראות (כשהאפליקציה סגורה) נקבעים בהגדרות הטלפון.</small>`;
@@ -621,6 +640,8 @@ function menuHtml(v){
   return `<div class="mi"><b>הגדרות</b><button class="lnk" data-s="close">סגירה</button></div>
   <div class="mi"><span>🔔 התראות</span>${notif}</div>
   ${PS==='on'?`<div class="mi"><span>⏰ תזכורת לנחש<small>אם עוד לא ניחשת · בנוסף תמיד מגיעה התראה כשמשחק מתחיל</small></span><select id="rem" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${REM.map(([v,t])=>`<option value="${v}"${String(me.reminder_minutes??'')===String(v)?' selected':''}>${t}</option>`).join('')}</select></div>
+  <div class="mi"><span>🏟️ התראת יום משחק<small>בבוקר של יום משחק: מול מי, מתי והניחוש שלך · עם ההמנון 🎶</small></span>${SW('nmd',mdOn())}</div>
+  ${mdOn()?`<div class="mi sub"><span>🕣 שעת ההתראה</span><input type="time" id="mdt" value="${mdTime()}" step="60" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></div>`:''}
   <div class="mi"><span>📣 התראות אחרי משחק<small>הודעה אישית על הניחוש שלך כשהמשחק נגמר · נפרד מהתזכורת לנחש</small></span>${SW('nr',me.notify_results!==false)}</div>
   ${me.notify_results!==false?RN.map(([id,k,t])=>`<div class="mi sub"><span>${t}</span>${SW(id,me[k]!==false)}</div>`).join(''):''}`:''}
   ${standalone?'':`<div class="mi"><span>📲 התקנת אפליקציה</span>${inst}</div>`}

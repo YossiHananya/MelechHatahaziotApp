@@ -13,7 +13,7 @@ window.APP_CONFIG = {
     // guess_window_closed: 'voice/guess_window_closed.mp3',
   },
   // voice pools: one file is picked at random for each event (put the files in the voice/ folder)
-  // exact = תוצאה מדויקת · direction = כיוון · miss = פספוס · no_guess = לא ניחש · reminder = תזכורת לנחש
+  // exact = תוצאה מדויקת · direction = כיוון · miss = פספוס · no_guess = לא ניחש · reminder = תזכורת לנחש · matchday = יום משחק
   VOICE_POOLS: {
     exact: [
       "voice/exact/הרצל - אתה מוכר את החולצה.mp3",
@@ -53,6 +53,10 @@ window.APP_CONFIG = {
     ],
     reminder: [
       "voice/reminder/שלום - יא מטומטם , ביקשו לתת תוצאה לא לתת פרשנות אכפת לנו מה אתה חושב.mp3",
+    ],
+    // matchday = התראת יום משחק (בבוקר של יום המשחק, בשעה שהשחקן בחר)
+    matchday: [
+      "voice/matchday/Official-Anthem.mp3",
     ],
   },
 };
