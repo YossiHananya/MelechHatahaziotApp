@@ -1,6 +1,6 @@
 // Edge Function: send-push
-// Sends the guess reminder (per-user time), the kickoff notification and the personal post-match result
-// (see due_pushes() in 010_result_notifications.sql).
+// Sends the guess reminder (per-user time), the match-day morning notification, the kickoff notification and the personal post-match result
+// (see due_pushes() in 012_matchday_notification.sql).
 // Secrets: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (e.g. mailto:you@example.com), CRON_SECRET
 // Deploy with "Verify JWT" turned OFF.
 
@@ -180,7 +180,17 @@ const POOL: Record<string, Record<number, string[]>> = {
   },
 };
 const TITLE: Record<string, string> = { exact: "🎯 בול!", miss: "🙈 פספוס", direction: "➡️ שוב כיוון" };
-const firstName = (n: string) => String(n ?? "").trim().split(/\s+/)[0] || "אלוף";
+// ---- match-day morning notification ----
+const STAGE_HE: Record<string, string> = {
+  PLAYOFFS: "פלייאוף", LAST_16: "שמינית גמר", QUARTER_FINALS: "רבע גמר", SEMI_FINALS: "חצי גמר", FINAL: "גמר",
+};
+const MATCHDAY_OPENERS = [
+  "ויסקה בארסה! 💙❤️",
+  "בוקר טוב, היום משחקים! ⚽",
+  "מֵס קֵה און קלוּב! 💙❤️",
+  "תתכונן, היום יש בארסה! 🔥",
+];
+const firstName =(n: string) => String(n ?? "").trim().split(/\s+/)[0] || "אלוף";
 
 // Picks a message for this outcome and streak, never the same one the player got last time.
 // Returns the text and its key ("exact-2-1") to remember in push_log.
@@ -221,6 +231,26 @@ function payload(r: any) {
       title: `${TITLE[r.outcome] ?? "מלך התחזיות"} · ${he(r.home_team)} ${r.reg_home}:${r.reg_away} ${he(r.away_team)}`,
       body: fill(text, r),
       tag: `result-${r.match_id}`, url: "./?tab=table", ttl: 12 * 3600, variant,
+    };
+  }
+  if (r.kind === "matchday") {
+    const time = new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" })
+      .format(new Date(r.utc_date));
+    const home = /barcelona|barça/i.test(r.home_team ?? "");
+    const rival = he(home ? r.away_team : r.home_team);
+    const comp = r.competition === "CL"
+      ? "ליגת האלופות" + (STAGE_HE[r.stage] ? ` · ${STAGE_HE[r.stage]}` : "")
+      : "לה ליגה";
+    const opener = MATCHDAY_OPENERS[Math.floor(Math.random() * MATCHDAY_OPENERS.length)];
+    const mine = r.my_home != null
+      ? `הניחוש שלך: ${r.my_home}:${r.my_away}. אפשר לשנות עד שריקת הפתיחה`
+      : "עוד לא ניחשת! יש לך עד שריקת הפתיחה ⏳";
+    return {
+      title: `🔵🔴 יום משחק! ${game}`,
+      body: `${opener} היום ב-${time} · ${comp} · ${home ? "בבית" : `בחוץ מול ${rival}`}. ${mine}`,
+      tag: `matchday-${r.match_id}`, url: "./",
+      ttl: Math.max(60, Math.min(Math.round((Date.parse(r.utc_date) - Date.now()) / 1000), 24 * 3600)),
+      variant: null as string | null,
     };
   }
   if (r.kind === "kickoff") {
